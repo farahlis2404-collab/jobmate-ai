@@ -8,7 +8,7 @@ def test_completed_run_row_shows_score_and_link_state():
                       "application_id": 3, "error": ""}])
 
     assert rows == [{"When": "2026-03-01 10:20", "Status": "completed", "Match": "72%",
-                     "Saved to application": "yes", "Error": ""}]
+                     "Linked to tracked application": "yes", "Error": ""}]
 
 
 def test_failed_run_row_shows_error_and_no_score():
@@ -16,7 +16,7 @@ def test_failed_run_row_shows_error_and_no_score():
                       "application_id": None, "error": "FileNotFoundError: missing"}])
 
     assert rows[0]["Match"] == ""
-    assert rows[0]["Saved to application"] == "no"
+    assert rows[0]["Linked to tracked application"] == "no"
     assert rows[0]["Error"] == "FileNotFoundError: missing"
 
 

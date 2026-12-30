@@ -420,6 +420,18 @@ def _input_fingerprint(jd_path: str, profile_path: str | None, options: dict) ->
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()
 
 
+MAX_ERROR_LENGTH = 300
+_ABSOLUTE_PATH = re.compile(r"[A-Za-z]:[\\/][^\s'\"]*|/(?:[^\s'\"/]+/)+[^\s'\"]*")
+
+
+def error_summary(error: Exception) -> str:
+    """The error as stored with a failed run: no absolute paths, and at most MAX_ERROR_LENGTH characters."""
+    text = _ABSOLUTE_PATH.sub("<path>", f"{type(error).__name__}: {error}")
+    if len(text) > MAX_ERROR_LENGTH:
+        text = text[: MAX_ERROR_LENGTH - 3] + "..."
+    return text
+
+
 def _failed_run(fingerprint: str, options: dict, error: Exception) -> dict:
     return {
         "input_hash": fingerprint,
@@ -429,7 +441,7 @@ def _failed_run(fingerprint: str, options: dict, error: Exception) -> dict:
         "match_result_json": "{}",
         "match_report_md": "",
         "options_json": json.dumps(options, sort_keys=True),
-        "error": f"{type(error).__name__}: {error}",
+        "error": error_summary(error),
     }
 
 

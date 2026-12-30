@@ -16,7 +16,7 @@ def run_rows(runs: list[dict]) -> list[dict]:
             "When": (run.get("created_at") or "")[:16],
             "Status": run.get("status") or "",
             "Match": NO_SCORE if run.get("match_score") is None else f"{run['match_score']:.0f}%",
-            "Saved to application": "yes" if run.get("application_id") is not None else "no",
+            "Linked to tracked application": "yes" if run.get("application_id") is not None else "no",
             "Error": run.get("error") or "",
         }
         for run in runs
