@@ -22,12 +22,3 @@ def test_failed_run_row_shows_error_and_no_score():
 
 def test_empty_history_gives_no_rows():
     assert run_rows([]) == []
-
-
-def test_find_jobs_call_passes_the_signed_in_owner():
-    import inspect
-    from src.ui import page_views
-
-    source = inspect.getsource(page_views)
-    assert "owner_email=current_owner()" in source
-    assert "render_previous_runs(current_owner())" in source

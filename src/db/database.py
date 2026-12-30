@@ -23,7 +23,10 @@ DEFAULT_DATABASE_URL = "sqlite:///data/jobmate.db"
 SCHEMA_VERSION = 3
 # A file that has tables but no version row predates the version table: treat it as schema 1.
 LEGACY_VERSION = 1
-BACKUP_ROOT = Path("data/backups")
+# Anchored to the project folder, so a run from another working directory still backs up into the project.
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_BACKUP_ROOT = PROJECT_ROOT / "data" / "backups"
+BACKUP_ROOT = DEFAULT_BACKUP_ROOT
 
 
 def database_url() -> str:
