@@ -1,4 +1,4 @@
-"""F1 red tests: recording analysis runs through the history service."""
+"""F1 tests: recording analysis runs through the history service."""
 
 import pytest
 
@@ -111,15 +111,7 @@ def test_rerun_keeps_status_and_notes_of_existing_application(database_url):
     assert record["match_score"] == 81.0
 
 
-def test_same_input_hash_finds_latest_completed_run(database_url):
-    history.record_run("alice@example.com", _run(match_score=70.0), database_url=database_url)
-    history.record_run("alice@example.com", _run(status="failed", error="x"), database_url=database_url)
+def test_input_hash_is_stored_with_each_run(database_url):
+    history.record_run("alice@example.com", _run(), database_url=database_url)
 
-    found = history.find_completed_run("alice@example.com", "h" * 64, database_url=database_url)
-
-    assert found is not None
-    assert found["match_score"] == 70.0
-
-
-def test_unknown_hash_finds_nothing(database_url):
-    assert history.find_completed_run("alice@example.com", "z" * 64, database_url=database_url) is None
+    assert history.runs_for("alice@example.com", database_url=database_url)[0]["input_hash"] == "h" * 64

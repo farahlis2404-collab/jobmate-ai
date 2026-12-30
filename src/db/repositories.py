@@ -53,8 +53,6 @@ EVENT_DETAILS = "details_updated"
 EVENT_ANALYSIS_RUN = "analysis_run"
 DETAIL_FIELDS = ("company", "role", "notes")
 NOT_SET = "not specified"
-RUN_COMPLETED = "completed"
-RUN_FAILED = "failed"
 
 
 def _now_text() -> str:
@@ -207,16 +205,6 @@ class AnalysisRunRepository:
         self.session.add(row)
         self.session.flush()
         return row
-
-    def find_completed_by_hash(self, owner_id: int, input_hash: str) -> dict | None:
-        row = self.session.scalar(
-            select(AnalysisRun)
-            .where(AnalysisRun.owner_id == owner_id, AnalysisRun.input_hash == input_hash,
-                   AnalysisRun.status == RUN_COMPLETED)
-            .order_by(AnalysisRun.id.desc())
-            .limit(1)
-        )
-        return None if row is None else run_to_record(row)
 
     def list_for_owner(self, owner_id: int, limit: int = 50) -> list[dict]:
         rows = self.session.scalars(

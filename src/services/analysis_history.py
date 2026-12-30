@@ -116,10 +116,3 @@ def runs_for(owner_email: str, limit: int = 50, database_url: str | None = None)
             return []
         return AnalysisRunRepository(session).list_for_owner(owner.id, limit)
 
-
-def find_completed_run(owner_email: str, input_hash: str, database_url: str | None = None) -> dict | None:
-    with session_scope(database_url) as session:
-        owner = UserRepository(session).get_by_email(normalise_email(owner_email))
-        if owner is None:
-            return None
-        return AnalysisRunRepository(session).find_completed_by_hash(owner.id, input_hash)

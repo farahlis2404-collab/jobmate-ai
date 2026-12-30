@@ -67,3 +67,9 @@ Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>
 2. Say whether to run the code-review agent and the two-account browser check now.
 3. Approve the real-database migration separately (proposal D10). It needs a fresh backup first, and the backup step will create `data/backups/` in the real project.
 4. Approve the commit. Nothing has been committed or pushed.
+
+## Known limitations (after the review follow-up)
+
+- **Lost update when two sessions save the same account's applications (review item 6), deferred.** The tracker loads the application list in one session and writes the whole list in a later one. If two tabs for the same account save at nearly the same time, the later save can overwrite the earlier one's status or notes without a warning. The fix is not a local change: the tracker must stop holding a snapshot across calls, or each save must write only the changed rows with a version check. That is a refactor of the tracker's save path, which predates F1, so it is tracked as a follow-up.
+- **`run_job_analysis` signature (item 8).** The public wrapper uses `functools.wraps`, so `inspect.signature` shows the internal function's parameters and hides `owner_email` and `database_url`. Behaviour is unaffected. `tests/test_cli.py` depends on the signature, so it is left as is.
+- **No backup retention (item 12).** Each upgrade adds a verified copy under `data/backups/`, which is git-ignored. Nothing removes old copies yet.

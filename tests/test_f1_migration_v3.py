@@ -1,4 +1,4 @@
-"""F1 red tests: schema v3 (analysis_runs table), pre-migration backup, and refusal of newer schemas."""
+"""F1 tests: schema v3 (analysis_runs table), pre-migration backup, and refusal of newer schemas."""
 
 import sqlite3
 

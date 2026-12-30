@@ -1,4 +1,4 @@
-"""F1 red tests: one account never sees or links another account's analysis runs."""
+"""F1 tests: one account never sees or links another account's analysis runs."""
 
 import pytest
 
@@ -24,12 +24,6 @@ def test_other_account_cannot_list_runs(database_url):
     history.record_run("alice@example.com", _run(match_report_md="alice-only"), database_url=database_url)
 
     assert history.runs_for("bob@example.com", database_url=database_url) == []
-
-
-def test_other_account_cannot_find_a_completed_run_by_hash(database_url):
-    history.record_run("alice@example.com", _run(), database_url=database_url)
-
-    assert history.find_completed_run("bob@example.com", "a" * 64, database_url=database_url) is None
 
 
 def test_run_cannot_link_to_another_accounts_application(database_url):

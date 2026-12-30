@@ -1,4 +1,4 @@
-"""F1 red tests: run_job_analysis records runs for an owner; without an owner nothing is stored."""
+"""F1 tests: run_job_analysis records runs for an owner; without an owner nothing is stored."""
 
 import json
 

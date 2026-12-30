@@ -163,7 +163,13 @@ def _table_counts(connection: sqlite3.Connection) -> dict[str, int]:
     names = [row[0] for row in connection.execute(
         "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
     )]
-    return {name: connection.execute(f'SELECT count(*) FROM "{name}"').fetchone()[0] for name in names}
+    return {name: connection.execute(f"SELECT count(*) FROM {_quoted_identifier(name)}").fetchone()[0]
+            for name in names}
+
+
+def _quoted_identifier(name: str) -> str:
+    """A table name safe to put in SQL: wrapped in double quotes, with embedded quotes doubled."""
+    return '"' + name.replace('"', '""') + '"'
 
 
 def backup_before_upgrade(resolved: str, backup_root: Path | None = None) -> Path | None:
@@ -196,8 +202,6 @@ def backup_before_upgrade(resolved: str, backup_root: Path | None = None) -> Pat
     if copied != counts:
         raise RuntimeError(f"Backup verification failed; upgrade stopped. Backup at {target_path}.")
     return target_path
-
-
 
 
 def _migrate_existing(session: Session, current: int, report: dict) -> None:

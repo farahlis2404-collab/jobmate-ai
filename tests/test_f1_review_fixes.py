@@ -98,7 +98,7 @@ def test_mixed_case_owner_email_is_stored_and_found(database_url):
     history.record_run("Mixed@Example.com ", _run(), database_url=database_url)
 
     assert len(history.runs_for("mixed@example.com", database_url=database_url)) == 1
-    assert history.find_completed_run("MIXED@example.com", "c" * 64, database_url=database_url) is not None
+    assert len(history.runs_for("MIXED@example.com", database_url=database_url)) == 1
 
 
 # Item 5: failures in recording are logged, and never hide the analysis error
