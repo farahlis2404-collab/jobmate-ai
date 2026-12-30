@@ -13,6 +13,7 @@ from src.ui.auth_page import sign_out, signed_in_email
 from src.ui.components import render_coming_soon, render_section_header
 from src.ui.profile_form import profile_summary_markdown
 from src.ui.saved_job_actions import attempt_save, remove_saved, render_save_feedback
+from src.ui.skills_gap_view import render_skills_gap
 from src.utils.demo_mode import is_demo_mode
 
 PERCENT = 100
@@ -98,10 +99,9 @@ def page_interview_prep() -> None:
 def page_skills_gap() -> None:
     render_section_header("Skills Gap Analysis", "How your skills compare with the roles you target.")
     st.caption("Missing skills for each job already appear in its match report on Find Jobs.")
+    render_skills_gap(current_owner())
     render_coming_soon(
         (
-            "Skills match percentage for each target role",
-            "Missing technical and soft skills",
             "Suggested certifications, linked to sources",
             "A personalised learning roadmap",
         ),
