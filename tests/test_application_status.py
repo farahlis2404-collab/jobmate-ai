@@ -114,7 +114,7 @@ def test_migration_rewrites_legacy_statuses_and_adds_job_key(tmp_path):
 
     assert report["migrated_from"] == 1
     assert report["steps"][2]["status_updates"] == {"interview -> interviewing": 1, "closed -> withdrawn": 1}
-    assert schema_version(url) == SCHEMA_VERSION == 2
+    assert schema_version(url) == SCHEMA_VERSION == 3
 
     connection = sqlite3.connect(tmp_path / "legacy.db")
     statuses = dict(connection.execute("SELECT app_id, status FROM applications"))

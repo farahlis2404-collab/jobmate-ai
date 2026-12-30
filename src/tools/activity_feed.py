@@ -4,6 +4,7 @@ EVENT_LABELS = {
     "created": "Application created",
     "status_changed": "Status changed",
     "details_updated": "Details updated",
+    "analysis_run": "Analysis run",
 }
 NOT_SPECIFIED = "not specified"
 

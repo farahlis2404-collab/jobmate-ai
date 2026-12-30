@@ -2,6 +2,7 @@ import os
 
 import pytest
 
+from src.db import database
 from src.db.database import dispose_engines
 
 # These modules are scripts that call the live OpenAI API when imported (no test functions).
@@ -20,6 +21,7 @@ if os.getenv(LIVE_TESTS_ENV) != "1":
 def isolated_database(tmp_path, monkeypatch):
     """Every test uses its own SQLite file, so tests never read or write data/jobmate.db."""
     monkeypatch.setenv("JOBMATE_DB_URL", f"sqlite:///{(tmp_path / 'test_jobmate.db').as_posix()}")
+    monkeypatch.setattr(database, "BACKUP_ROOT", tmp_path / "db_backups")
     yield
     dispose_engines()
 

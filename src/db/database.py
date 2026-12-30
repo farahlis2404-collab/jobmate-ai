@@ -5,7 +5,9 @@ directly. Tests point the variable at a temporary file.
 """
 
 import os
+import sqlite3
 from collections.abc import Iterator
+from datetime import datetime
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -18,7 +20,10 @@ from src.tools.application_status import LEGACY_STATUS_MAP
 
 DATABASE_URL_ENV = "JOBMATE_DB_URL"
 DEFAULT_DATABASE_URL = "sqlite:///data/jobmate.db"
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
+# A file that has tables but no version row predates the version table: treat it as schema 1.
+LEGACY_VERSION = 1
+BACKUP_ROOT = Path("data/backups")
 
 
 def database_url() -> str:
@@ -112,7 +117,97 @@ def _upgrade_to_v2(session: Session) -> dict:
     return {"status_updates": status_updates}
 
 
-MIGRATIONS = {2: _upgrade_to_v2}
+def _upgrade_to_v3(session: Session) -> dict:
+    """Schema 3: analysis_runs. The table is created by create_all; nothing else changes."""
+    return {"analysis_runs_table": "analysis_runs" in {
+        row[0] for row in session.execute(text("SELECT name FROM sqlite_master WHERE type = 'table'"))
+    }}
+
+
+MIGRATIONS = {2: _upgrade_to_v2, 3: _upgrade_to_v3}
+
+
+def _sqlite_file(resolved: str) -> Path | None:
+    prefix = "sqlite:///"
+    if not resolved.startswith(prefix) or resolved.startswith(prefix + ":memory:"):
+        return None
+    path = Path(resolved[len(prefix):])
+    return path if path.is_file() and path.stat().st_size > 0 else None
+
+
+def _stored_version(connection: sqlite3.Connection) -> int | None:
+    has_table = connection.execute(
+        "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'schema_version'"
+    ).fetchone()[0]
+    if not has_table:
+        return None
+    row = connection.execute("SELECT version FROM schema_version").fetchone()
+    return None if row is None else row[0]
+
+
+def _has_existing_tables(resolved: str) -> bool:
+    path = _sqlite_file(resolved)
+    if path is None:
+        return False
+    connection = sqlite3.connect(path)
+    try:
+        return connection.execute("SELECT count(*) FROM sqlite_master WHERE type = 'table'").fetchone()[0] > 0
+    finally:
+        connection.close()
+
+
+def _table_counts(connection: sqlite3.Connection) -> dict[str, int]:
+    names = [row[0] for row in connection.execute(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+    )]
+    return {name: connection.execute(f'SELECT count(*) FROM "{name}"').fetchone()[0] for name in names}
+
+
+def backup_before_upgrade(resolved: str, backup_root: Path | None = None) -> Path | None:
+    """Copy an existing database file that is about to be upgraded, and check the copy's row counts.
+
+    Returns the backup path, or None when no backup is needed (new or already-current file).
+    Raises RuntimeError and leaves the original untouched when the copy does not match.
+    """
+    source_path = _sqlite_file(resolved)
+    if source_path is None:
+        return None
+    source = sqlite3.connect(source_path)
+    try:
+        stored = _stored_version(source)
+        if stored is not None and stored >= SCHEMA_VERSION:
+            return None
+        counts = _table_counts(source)
+        root = BACKUP_ROOT if backup_root is None else backup_root
+        root.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+        target_path = root / f"{source_path.stem}-pre-v{SCHEMA_VERSION}-{stamp}.db"
+        target = sqlite3.connect(target_path)
+        try:
+            source.backup(target)
+            copied = _table_counts(target)
+        finally:
+            target.close()
+    finally:
+        source.close()
+    if copied != counts:
+        raise RuntimeError(f"Backup verification failed; upgrade stopped. Backup at {target_path}.")
+    return target_path
+
+
+
+
+def _migrate_existing(session: Session, current: int, report: dict) -> None:
+    if current > SCHEMA_VERSION:
+        raise RuntimeError(
+            f"Database schema version {current} is newer than this code ({SCHEMA_VERSION})."
+        )
+    if current < SCHEMA_VERSION:
+        for version in range(current + 1, SCHEMA_VERSION + 1):
+            report["steps"][version] = MIGRATIONS[version](session)
+        report["migrated_from"] = current
+        session.execute(delete(SchemaVersion))
+        session.add(SchemaVersion(version=SCHEMA_VERSION))
 
 
 def init_db(url: str | None = None) -> dict:
@@ -122,22 +217,16 @@ def init_db(url: str | None = None) -> dict:
     fresh or current database).
     """
     resolved = url or database_url()
+    backup_path = backup_before_upgrade(resolved)
+    had_tables = _has_existing_tables(resolved)
     Base.metadata.create_all(get_engine(resolved))
-    report: dict = {"migrated_from": None, "steps": {}}
+    report: dict = {"migrated_from": None, "steps": {}, "backup_path": backup_path}
     with _raw_session(resolved) as session:
         current = session.scalar(select(SchemaVersion.version))
-        if current is None:
+        if current is None and not had_tables:
             session.add(SchemaVersion(version=SCHEMA_VERSION))
-        elif current > SCHEMA_VERSION:
-            raise RuntimeError(
-                f"Database schema version {current} is newer than this code ({SCHEMA_VERSION})."
-            )
-        elif current < SCHEMA_VERSION:
-            for version in range(current + 1, SCHEMA_VERSION + 1):
-                report["steps"][version] = MIGRATIONS[version](session)
-            report["migrated_from"] = current
-            session.execute(delete(SchemaVersion))
-            session.add(SchemaVersion(version=SCHEMA_VERSION))
+        else:
+            _migrate_existing(session, LEGACY_VERSION if current is None else current, report)
     _initialised_urls.add(resolved)
     return report
 

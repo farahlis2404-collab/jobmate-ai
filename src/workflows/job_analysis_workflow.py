@@ -1,6 +1,12 @@
 import datetime
-import re
+import functools
 import hashlib
+import inspect
+import json
+import logging
+import re
+from pathlib import Path
+from typing import Callable
 
 from src.agents.jd_parser import JDParser
 from src.agents.profile_matcher import ProfileMatcher
@@ -9,6 +15,9 @@ from src.utils.llm_client import MockLLMClient, OpenAIClient
 from src.tools.application_tracker import ApplicationTracker
 from src.tools.file_loader import *
 from src.tools.material_validator import MaterialValidator
+from src.services.analysis_history import record_for_tracker, record_run
+
+logger = logging.getLogger(__name__)
 
 # def slugify_app_id(company: str, role: str) -> str:
 #     raw = f"{company} {role}".lower().strip()
@@ -90,24 +99,7 @@ def clean_label_prefix(value: str) -> str:
 DEFAULT_APPLICATION_OUTPUT_ROOT = "outputs/applications"
 
 
-def record_for_tracker(existing: dict | None, record: dict) -> dict:
-    """The record to save when an analysis runs, given the application already stored for the same id.
-
-    A new application keeps the status it was given (interested by default).
-    An existing application keeps the user's status and notes, and the analysis details
-    (match score, file paths, timestamp) come from this run. Because the status is unchanged,
-    saving creates no status_changed event.
-    """
-    if existing is None:
-        return record
-    return {
-        **record,
-        "status": existing.get("status") or record["status"],
-        "notes": [*(existing.get("notes") or []), *record["notes"]],
-    }
-
-
-def run_job_analysis(
+def _analyse(
     jd_path: str = "data/sample_jd.txt",
     profile_path: str | None = "data/candidate_profile.example.json", 
     parsed_jd_output_path: str | None = None,
@@ -128,6 +120,7 @@ def run_job_analysis(
     use_llm_jd_parser: bool = False,
     verbose: bool = True,
     output_dir: str | None = None,
+    application_sink: Callable[[dict], None] | None = None,
 ):
     # Each account passes its own output_dir, so two accounts never write to the same files.
     application_root = output_dir or DEFAULT_APPLICATION_OUTPUT_ROOT
@@ -350,8 +343,6 @@ def run_job_analysis(
 
     # 5. Track the Application
     if save_application:
-        tracker = ApplicationTracker(app_tracker_path)
-
         # generate record for current job
         company = tracker_safe_field(parsed_jd.company)
         role = tracker_safe_field(parsed_jd.role)
@@ -374,7 +365,11 @@ def run_job_analysis(
             'updated_at': create_time
         }
 
-        tracker.add_application(record_for_tracker(tracker.find_application(app_id), record))
+        if application_sink is not None:
+            application_sink(record)
+        else:
+            tracker = ApplicationTracker(app_tracker_path)
+            tracker.add_application(record_for_tracker(tracker.find_application(app_id), record))
         if verbose:
             print(f"Saved application record: {app_id}")
 
@@ -393,3 +388,118 @@ def run_job_analysis(
     }
 
     return res
+
+
+ANALYSIS_OPTION_KEYS = (
+    "use_mock_llm",
+    "use_llm_jd_parser",
+    "use_llm_matcher",
+    "generate_cover_letter",
+    "generate_linkedin_message",
+    "generate_resume_bullets",
+)
+
+
+def _read_input(read: Callable[[str], object], path: str | None) -> str | None:
+    """Text of one input for the fingerprint. An unreadable input is marked, not raised: the run itself reports it."""
+    if path is None:
+        return None
+    try:
+        return json.dumps(read(path), sort_keys=True, default=str)
+    except Exception:
+        return f"unreadable:{path}"
+
+
+def _input_fingerprint(jd_path: str, profile_path: str | None, options: dict) -> str:
+    """Same posting, profile and options give the same fingerprint, so a repeated run can be recognised."""
+    payload = {
+        "jd": _read_input(load_text, jd_path),
+        "profile": _read_input(load_json, profile_path),
+        "options": options,
+    }
+    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()
+
+
+def _failed_run(fingerprint: str, options: dict, error: Exception) -> dict:
+    return {
+        "input_hash": fingerprint,
+        "status": "failed",
+        "match_score": None,
+        "parsed_jd_json": "{}",
+        "match_result_json": "{}",
+        "match_report_md": "",
+        "options_json": json.dumps(options, sort_keys=True),
+        "error": f"{type(error).__name__}: {error}",
+    }
+
+
+def _completed_run(fingerprint: str, options: dict, result: dict) -> dict:
+    parsed_jd = result["parsed_jd"]
+    match_result = result["match_result"]
+    return {
+        "input_hash": fingerprint,
+        "status": "completed",
+        "match_score": match_result.match_score,
+        "parsed_jd_json": parsed_jd.model_dump_json(),
+        "match_result_json": match_result.model_dump_json(),
+        "match_report_md": Path(result["match_report_path"]).read_text(encoding="utf-8"),
+        "options_json": json.dumps(options, sort_keys=True),
+        "error": "",
+    }
+
+
+@functools.wraps(_analyse)
+def run_job_analysis(
+    *args,
+    owner_email: str | None = None,
+    database_url: str | None = None,
+    **kwargs,
+):
+    """Run the analysis. With owner_email, the run is stored for that account (even when tracking is off).
+
+    Without owner_email nothing is stored in the database, as before (CLI and agent tools).
+    With owner_email, app_tracker_path is ignored: applications go to the owner's database rows.
+    """
+    if owner_email is None:
+        return _analyse(*args, **kwargs)
+
+    arguments = inspect.signature(_analyse).bind(*args, **kwargs)
+    arguments.apply_defaults()
+    values = arguments.arguments
+    options = {key: values[key] for key in ANALYSIS_OPTION_KEYS}
+    fingerprint = _input_fingerprint(values["jd_path"], values["profile_path"], options)
+
+    captured: list[dict] = []
+    try:
+        result = _analyse(*args, application_sink=captured.append, **kwargs)
+    except Exception as error:
+        _record_failure(owner_email, fingerprint, options, error, database_url)
+        raise
+
+    application = captured[0] if captured else None
+    try:
+        record_run(
+            owner_email,
+            _completed_run(fingerprint, options, result),
+            application=application,
+            run_application_key=result["application_id"],
+            database_url=database_url,
+        )
+    except Exception:
+        logger.exception("Analysis finished but its run could not be recorded for %s", owner_email)
+        raise
+    return result
+
+
+def _record_failure(
+    owner_email: str,
+    fingerprint: str,
+    options: dict,
+    error: Exception,
+    database_url: str | None,
+) -> None:
+    """Store the failed run. A recording error is logged; the caller re-raises the analysis error."""
+    try:
+        record_run(owner_email, _failed_run(fingerprint, options, error), database_url=database_url)
+    except Exception:
+        logger.exception("The failed analysis run could not be recorded for %s", owner_email)

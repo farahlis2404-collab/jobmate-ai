@@ -16,6 +16,7 @@ from src.services.profiles import load_latest_profile, profile_history, profile_
 from src.services.profile_export import EXPORT_ROOT, account_export_dir, export_profile_for_analysis
 from src.services.user_library import list_saved_jobs, record_resume, save_job
 from src.ui.owner_context import current_owner, owner_tracker_store
+from src.ui.analysis_runs_view import render_previous_runs
 from src.tools.owner_paths import owner_output_dir, owner_upload_dir
 from src.tools.contact_details import CONTACT_KEY
 from src.ui.profile_form import (
@@ -88,6 +89,7 @@ def page_job_finder() -> None:
                         profile_path=inputs.profile_path,
                         app_tracker_path=owner_tracker_store(),
                         output_dir=owner_output_dir(current_owner()),
+                        owner_email=current_owner(),
                         use_mock_llm=inputs.use_mock_llm,
                         generate_cover_letter=inputs.generate_cover_letter,
                         generate_linkedin_message=inputs.generate_linkedin_message,
@@ -127,6 +129,8 @@ def render_history() -> None:
         st.info("No saved job reaches this match level. Lower the slider to see more.")
     else:
         st.info("No saved analyses yet. Run an analysis in Job Finder with 'Save this application' ticked.")
+
+    render_previous_runs(current_owner())
 
     render_insights(saved, owner_output_dir(current_owner()))
 

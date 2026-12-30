@@ -56,3 +56,5 @@ data/users.json
 # Local SQLite database (accounts and user data)
 data/*.db
 data/*.db-*
+# Pre-upgrade database copies (contain account data and password hashes)
+data/backups/

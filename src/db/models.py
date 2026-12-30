@@ -137,3 +137,28 @@ class ApplicationEvent(Base):
     event_type: Mapped[str] = mapped_column(String(64), nullable=False)
     detail: Mapped[str] = mapped_column(Text, default="", nullable=False)
     created_at: Mapped[str] = mapped_column(String(TEXT_DATE_LENGTH), default=_now_text)
+
+
+class AnalysisRun(Base):
+    """One job analysis run for one account. Kept even when the application is not tracked.
+
+    application_id is set when the run belongs to a tracked application. It uses SET NULL, not CASCADE,
+    because ApplicationRepository.save_records removes stale application rows; the run history must survive.
+    """
+
+    __tablename__ = "analysis_runs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    application_id: Mapped[int | None] = mapped_column(
+        ForeignKey("applications.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    input_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    match_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    parsed_jd_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    match_result_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    match_report_md: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    options_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    error: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    created_at: Mapped[str] = mapped_column(String(TEXT_DATE_LENGTH), default=_now_text)

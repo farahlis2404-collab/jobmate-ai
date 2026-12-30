@@ -12,7 +12,17 @@ from datetime import datetime
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from src.db.models import Application, ApplicationEvent, Job, Profile, ProfileVersion, Resume, SavedJob, User
+from src.db.models import (
+    AnalysisRun,
+    Application,
+    ApplicationEvent,
+    Job,
+    Profile,
+    ProfileVersion,
+    Resume,
+    SavedJob,
+    User,
+)
 from src.tools.job_identity import normalise_url
 
 RECORD_COLUMN_FIELDS = (
@@ -40,8 +50,11 @@ RECORD_KNOWN_KEYS = frozenset(RECORD_COLUMN_FIELDS + ("id", "notes"))
 EVENT_CREATED = "created"
 EVENT_STATUS = "status_changed"
 EVENT_DETAILS = "details_updated"
+EVENT_ANALYSIS_RUN = "analysis_run"
 DETAIL_FIELDS = ("company", "role", "notes")
 NOT_SET = "not specified"
+RUN_COMPLETED = "completed"
+RUN_FAILED = "failed"
 
 
 def _now_text() -> str:
@@ -175,6 +188,60 @@ class ApplicationRepository:
             }
             for event, company, role in rows
         ]
+
+    def application_row_id(self, owner_id: int, app_id: str) -> int | None:
+        return self.session.scalar(
+            select(Application.id).where(Application.owner_id == owner_id, Application.app_id == app_id)
+        )
+
+    def log_event(self, owner_id: int, application_id: int, event_type: str, detail: str) -> None:
+        _log(self.session, owner_id, application_id, event_type, detail)
+
+
+class AnalysisRunRepository:
+    def __init__(self, session: Session):
+        self.session = session
+
+    def insert(self, owner_id: int, application_id: int | None, fields: dict) -> AnalysisRun:
+        row = AnalysisRun(owner_id=owner_id, application_id=application_id, created_at=_now_text(), **fields)
+        self.session.add(row)
+        self.session.flush()
+        return row
+
+    def find_completed_by_hash(self, owner_id: int, input_hash: str) -> dict | None:
+        row = self.session.scalar(
+            select(AnalysisRun)
+            .where(AnalysisRun.owner_id == owner_id, AnalysisRun.input_hash == input_hash,
+                   AnalysisRun.status == RUN_COMPLETED)
+            .order_by(AnalysisRun.id.desc())
+            .limit(1)
+        )
+        return None if row is None else run_to_record(row)
+
+    def list_for_owner(self, owner_id: int, limit: int = 50) -> list[dict]:
+        rows = self.session.scalars(
+            select(AnalysisRun)
+            .where(AnalysisRun.owner_id == owner_id)
+            .order_by(AnalysisRun.id.desc())
+            .limit(limit)
+        )
+        return [run_to_record(row) for row in rows]
+
+
+def run_to_record(row: AnalysisRun) -> dict:
+    return {
+        "id": row.id,
+        "application_id": row.application_id,
+        "input_hash": row.input_hash,
+        "status": row.status,
+        "match_score": row.match_score,
+        "parsed_jd_json": row.parsed_jd_json,
+        "match_result_json": row.match_result_json,
+        "match_report_md": row.match_report_md,
+        "options_json": row.options_json,
+        "error": row.error,
+        "created_at": row.created_at,
+    }
 
 
 def to_record(row: Application) -> dict:
