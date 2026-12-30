@@ -9,7 +9,7 @@ import json
 import uuid
 from datetime import datetime
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from src.db.models import (
@@ -23,6 +23,8 @@ from src.db.models import (
     SavedJob,
     User,
 )
+from src.tools.application_status import canonical_records
+from src.tools.application_tracker import ApplicationNotFound
 from src.tools.job_identity import normalise_url
 
 RECORD_COLUMN_FIELDS = (
@@ -186,6 +188,24 @@ class ApplicationRepository:
             }
             for event, company, role in rows
         ]
+
+    def update_one(self, owner_id: int, app_id: str, changes: dict, move_to_end: bool) -> None:
+        """Change one application in place; other applications are not touched."""
+        row = self.session.scalar(
+            select(Application).where(Application.owner_id == owner_id, Application.app_id == app_id)
+        )
+        if row is None:
+            raise ApplicationNotFound("Application not found")
+        merged = canonical_records([{**to_record(row), **changes}])[0]
+        position = self._next_position(owner_id) if move_to_end else row.position
+        _update(self.session, row, merged, position)
+
+    def insert_one(self, owner_id: int, record: dict) -> None:
+        _insert(self.session, owner_id, canonical_records([record])[0], self._next_position(owner_id))
+
+    def _next_position(self, owner_id: int) -> int:
+        last = self.session.scalar(select(func.max(Application.position)).where(Application.owner_id == owner_id))
+        return 0 if last is None else last + 1
 
     def application_row_id(self, owner_id: int, app_id: str) -> int | None:
         return self.session.scalar(

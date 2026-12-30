@@ -16,7 +16,7 @@ from src.db.repositories import (
     ApplicationRepository,
     UserRepository,
 )
-from src.tools.application_status import canonical_records
+from src.tools.application_status import canonical_records, normalise_notes
 
 # When an analysis re-runs an application, only these fields come from the new run.
 # Company, role, creation time and imported extra fields keep their stored values (as the legacy tracker did).
@@ -56,7 +56,7 @@ def record_for_tracker(existing: dict | None, record: dict) -> dict:
     return {
         **record,
         "status": existing.get("status") or record["status"],
-        "notes": [*(existing.get("notes") or []), *record["notes"]],
+        "notes": [*normalise_notes(existing.get("notes")), *normalise_notes(record["notes"])],
     }
 
 

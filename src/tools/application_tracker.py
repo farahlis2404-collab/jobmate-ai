@@ -6,6 +6,12 @@ from typing import Protocol
 from src.tools.application_status import canonical_records
 
 EDITABLE_FIELDS = frozenset({"company", "role", "notes"})
+# Fields an analysis run may refresh on an application that already exists (company, role and dates are kept).
+MERGE_FIELDS = (
+    "status", "match_score", "jd_path", "match_report_path",
+    "cover_letter_path", "linkedin_message_path", "resume_bullets_path",
+    "notes", "updated_at",
+)
 DEFAULT_TRACKER_PATH = "data/applications.json"
 TIMESTAMP_FORMAT = "%Y-%m-%d %H:%M:%S"
 
@@ -14,12 +20,23 @@ def _now_text() -> str:
     return datetime.datetime.now().strftime(TIMESTAMP_FORMAT)
 
 
+class ApplicationNotFound(ValueError):
+    """No application with the given id for this store's owner."""
+
+
 class ApplicationStore(Protocol):
-    """Where application records live. JsonFileStore for files, DbApplicationStore for accounts."""
+    """Where application records live. JsonFileStore for files, DbApplicationStore for accounts.
+
+    update_one and insert_one change a single application, so a save never rewrites the others.
+    """
 
     def load_all(self) -> list[dict]: ...
 
     def save_all(self, records: list[dict]) -> None: ...
+
+    def update_one(self, app_id: str, changes: dict, move_to_end: bool) -> None: ...
+
+    def insert_one(self, record: dict) -> None: ...
 
 
 class JsonFileStore:
@@ -45,6 +62,18 @@ class JsonFileStore:
         output_path = Path(self.path)
         output_path.parent.mkdir(parents=True, exist_ok=True)
         output_path.write_text(json.dumps(records, indent=2), encoding="utf-8")
+
+    def update_one(self, app_id: str, changes: dict, move_to_end: bool) -> None:
+        records = self.load_all()
+        index = next((i for i, record in enumerate(records) if record.get("id") == app_id), None)
+        if index is None:
+            raise ApplicationNotFound("Application not found")
+        updated = {**records[index], **changes}
+        remaining = [record for i, record in enumerate(records) if i != index]
+        self.save_all([*remaining, updated] if move_to_end else [*records[:index], updated, *records[index + 1:]])
+
+    def insert_one(self, record: dict) -> None:
+        self.save_all([*self.load_all(), record])
 
 
 class ApplicationTracker:
@@ -73,20 +102,14 @@ class ApplicationTracker:
         return self.record
 
     def add_application(self, record: dict) -> None:
-        records = list(self._records())
-        for index, existing in enumerate(records):
-            if existing.get("id") == record.get("id"):
-                records[index] = {
-                    **existing,
-                    **{key: record[key] for key in (
-                        "status", "match_score", "jd_path", "match_report_path",
-                        "cover_letter_path", "linkedin_message_path", "resume_bullets_path",
-                        "notes", "updated_at",
-                    ) if key in record},
-                }
-                self.save_applications(records)
-                return
-        self.save_applications([*records, record])
+        """Insert a new application, or update the analysis fields of an existing one."""
+        self.record = None
+        try:
+            self.store.update_one(record["id"], {key: record[key] for key in MERGE_FIELDS if key in record},
+                                  move_to_end=False)
+        except ApplicationNotFound:
+            self.store.insert_one(record)
+        self.record = None
 
     def list_applications(self) -> list[dict]:
         return self._records()
@@ -103,19 +126,13 @@ class ApplicationTracker:
         if unknown:
             raise ValueError(f"Cannot edit: {', '.join(sorted(unknown))}")
 
-        target = self.find_application(id)
-        if target is None:
-            raise ValueError("Application not found")
-
-        updated = {**target, **changes, "updated_at": _now_text()}
-        self.save_applications([updated if record is target else record for record in self._records()])
+        self._update_one({**changes, "updated_at": _now_text()}, move_to_end=False, app_id=id)
 
     def update_status(self, id: str, status: str) -> None:
         """Change the status and move the record to the end of the list."""
-        target = self.find_application(id)
-        if target is None:
-            raise ValueError("Application not found")
+        self._update_one({"status": status, "updated_at": _now_text()}, move_to_end=True, app_id=id)
 
-        updated = {**target, "status": status, "updated_at": _now_text()}
-        others = [record for record in self._records() if record is not target]
-        self.save_applications([*others, updated])
+    def _update_one(self, changes: dict, move_to_end: bool, app_id: str) -> None:
+        self.record = None
+        self.store.update_one(app_id, changes, move_to_end=move_to_end)
+        self.record = None

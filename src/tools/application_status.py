@@ -41,9 +41,22 @@ def is_canonical(value) -> bool:
     return value in CANONICAL_STATUSES
 
 
+def normalise_notes(value) -> list:
+    """Notes are always a list of entries. Text from the notes box is one entry; empty text is none."""
+    if isinstance(value, str):
+        return [value] if value.strip() else []
+    return list(value or [])
+
+
 def canonical_records(records: list[dict]) -> list[dict]:
-    """Copies of the records with legacy statuses replaced. The input list and dicts are not changed."""
-    return [
-        {**record, "status": normalise_status(record["status"])} if "status" in record else dict(record)
-        for record in records
-    ]
+    """Copies of the records with legacy statuses replaced and notes as a list. Inputs are not changed."""
+    return [_canonical_record(record) for record in records]
+
+
+def _canonical_record(record: dict) -> dict:
+    updated = dict(record)
+    if "status" in record:
+        updated["status"] = normalise_status(record["status"])
+    if "notes" in record:
+        updated["notes"] = normalise_notes(record["notes"])
+    return updated
