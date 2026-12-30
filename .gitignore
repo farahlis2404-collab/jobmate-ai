@@ -28,6 +28,7 @@ data/application_embeddings.json
 data/profiles/*
 data/uploads/*
 data/chroma_db/*
+data/embedding_cache/*
 data/resumes/*
 timeline.txt
 job_agent_optimization_timeline.md
@@ -47,3 +48,11 @@ Thumbs.db
 
 # Logs
 *.log
+# Local user accounts (contain password hashes)
+data/users.json
+
+.coverage
+
+# Local SQLite database (accounts and user data)
+data/*.db
+data/*.db-*

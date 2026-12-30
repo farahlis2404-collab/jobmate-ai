@@ -39,6 +39,7 @@ class ChromaApplicationRetriever:
         self.collection_name = collection_name
 
         self.records = []
+        self._records_supplied = False
         self.documents = []
 
         self.client = chromadb.PersistentClient(path=self.chroma_path)
@@ -46,7 +47,11 @@ class ChromaApplicationRetriever:
             name=self.collection_name
         )
 
-    def load_records(self):
+    def load_records(self, records: list[dict] | None = None):
+        if records is not None:
+            self.records = list(records)
+            self._records_supplied = True
+            return self.records
         if not os.path.isfile(self.app_tracker_path):
             self.records = []
             return self.records
@@ -57,7 +62,7 @@ class ChromaApplicationRetriever:
         return self.records
 
     def build_documents(self):
-        if not self.records:
+        if not self._records_supplied:
             self.load_records()
 
         self.documents = []
@@ -101,9 +106,18 @@ class ChromaApplicationRetriever:
 
         return self.documents
 
+    def _remove_stale_entries(self, current_ids: set[str]) -> None:
+        """Drop vectors for applications that no longer exist, so search never returns them."""
+        stored_ids = self.collection.get(include=[])["ids"]
+        stale_ids = [stored for stored in stored_ids if stored not in current_ids]
+        if stale_ids:
+            self.collection.delete(ids=stale_ids)
+
     def build_embedding_index(self):
         if not self.documents:
             self.build_documents()
+
+        self._remove_stale_entries({str(doc["application_id"]) for doc in self.documents})
 
         if not self.documents:
             return

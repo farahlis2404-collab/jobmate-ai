@@ -4,6 +4,9 @@ import time
 import json
 from openai import OpenAI, InternalServerError, RateLimitError, APIConnectionError
 
+from src.utils.api_settings import request_timeout_seconds
+from src.utils.demo_mode import is_demo_mode
+
 class MockLLMClient:
     def generate_text(self, prompt: str) -> str:
         if "AI career matching evaluator" in prompt or "llm_score" in prompt:
@@ -83,23 +86,66 @@ class MockLLMClient:
         return "This is a mock LLM response generated from the provided prompt."
 
 
+PLACEHOLDER_PREFIX = "your_"
+URL_SCHEMES = ("http://", "https://")
+
+
+def _is_real_setting(value: str | None) -> bool:
+    """A setting counts only if it is non-empty and not the .env.example placeholder."""
+    if not value or not value.strip():
+        return False
+    return not value.strip().lower().startswith(PLACEHOLDER_PREFIX)
+
+
+def llm_config_problem() -> str | None:
+    """Return a message describing what is wrong with the LLM settings, or None if they look usable."""
+    load_dotenv()
+
+    if not _is_real_setting(os.getenv("OPENAI_API_KEY")):
+        return "OPENAI_API_KEY is missing or still a placeholder. Set your real key in .env."
+
+    base_url = (os.getenv("BASE_URL") or "").strip()
+    if not _is_real_setting(base_url):
+        return "BASE_URL is missing or still a placeholder. Set it in .env, e.g. https://api.openai.com/v1."
+    if not base_url.startswith(URL_SCHEMES):
+        return f"BASE_URL must start with http:// or https://, got '{base_url}'."
+
+    return None
+
+
 class OpenAIClient:
-    def __init__(self) -> None:
-        load_dotenv()
+    def __init__(self, allow_paid_call: bool = False) -> None:
+        # Demo mode answers from the mock client, unless the caller is the owner account
+        # and explicitly allows a paid call.
+        self._demo_client = MockLLMClient() if is_demo_mode() and not allow_paid_call else None
+        if self._demo_client is not None:
+            self.client = None
+            self.model = "demo-mock"
+            return
+
+        problem = llm_config_problem()
+        if problem is not None:
+            raise ValueError(problem)
 
         api_key = os.getenv("OPENAI_API_KEY")
         # api_key = os.getenv("GOOGLE_API_KEY")
         # Make sure use the one you are using
         base_url = os.getenv("BASE_URL")
-        if not api_key:
-            raise ValueError("OPENAI_API_KEY is missing. Please set it in your .env file.")
-        if not base_url:
-            raise ValueError("BASE_URL is missing. Please set it in your .env file.")
 
-        self.client = OpenAI(api_key=api_key, base_url=base_url)
+        # The retry loop in generate_text is the only retry policy. max_retries=0 stops the SDK
+        # from adding its own hidden retries on top, which would multiply the wait on a slow provider.
+        self.client = OpenAI(
+            api_key=api_key,
+            base_url=base_url,
+            timeout=request_timeout_seconds(),
+            max_retries=0,
+        )
         self.model = os.getenv("MODEL_NAME", "gpt-4o-mini")
 
     def generate_text(self, prompt: str) -> str:
+        if self._demo_client is not None:
+            return self._demo_client.generate_text(prompt)
+
         if not prompt.strip():
             raise ValueError("Prompt cannot be empty.")
 

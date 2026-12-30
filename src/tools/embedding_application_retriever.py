@@ -31,10 +31,15 @@ class EmbeddingApplicationRetriever:
         self.embedding_index_path = embedding_index_path
 
         self.records = []
+        self._records_supplied = False
         self.documents = []
         self.embedding_index = []
 
-    def load_records(self):
+    def load_records(self, records: list[dict] | None = None):
+        if records is not None:
+            self.records = list(records)
+            self._records_supplied = True
+            return self.records
         if not os.path.isfile(self.app_tracker_path):
             self.records = []
         else:
@@ -42,7 +47,7 @@ class EmbeddingApplicationRetriever:
         return self.records
 
     def build_documents(self):
-        if not self.records:
+        if not self._records_supplied:
             self.load_records()
 
         self.documents = []
@@ -120,6 +125,7 @@ class EmbeddingApplicationRetriever:
         )
 
     def load_embedding_index(self):
+        """Explicit use only. retrieve() never calls this, because the file is shared by all accounts."""
         if not os.path.isfile(self.embedding_index_path):
             self.embedding_index = []
         else:
@@ -127,12 +133,13 @@ class EmbeddingApplicationRetriever:
         return self.build_embedding_index
 
     def retrieve(self, query: str, top_k: int = 3):
-        if not self.embedding_index:
-            self.load_embedding_index()
-
+        # Only this account's own records are searched. The index file is never read here:
+        # it is shared by every account, so reading it could return another account's applications.
         if not self.embedding_index:
             self.build_embedding_index()
-            self.save_embedding_index()
+
+        if not self.embedding_index:
+            return []
 
         query_embedding = self.embedding_client.embed_text(query)
 

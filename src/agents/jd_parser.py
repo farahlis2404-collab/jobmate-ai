@@ -1,3 +1,4 @@
+
 from src.schemas.models import ParsedJD
 from pathlib import Path
 import json
@@ -38,8 +39,15 @@ def extract_line_after_prefix(text: list[str], prefix = 'Company: ') -> str:
 def extract_section_items(
     text: list[str],
     start_headings: list[str],
-    end_headings: list[str]
+    end_headings: list[str],
+    plain_lines: bool = False,
 ) -> list[str]:
+    """Collect items under a heading.
+
+    Bulleted lines ("- item") are always collected. With plain_lines=True,
+    every non-empty line in the section is collected too, so requirements
+    pasted from a job website without bullets are not lost.
+    """
     res = []
     record = False
 
@@ -65,6 +73,8 @@ def extract_section_items(
             item = line_stripped.lstrip("-").strip()
             if item:
                 res.append(item)
+        elif plain_lines and line_stripped:
+            res.append(line_stripped)
 
     return res
 
@@ -137,6 +147,15 @@ def infer_domains(text: str) -> list[str]:
         return res
     return []
 
+MAX_TITLE_WORDS = 8
+
+
+def looks_like_title(line: str) -> bool:
+    """A job title is short and does not end like a sentence."""
+    words = line.split()
+    return 0 < len(words) <= MAX_TITLE_WORDS and not line.endswith(".")
+
+
 def infer_role_from_lines(lines: list[str]) -> str:
     if not lines:
         return "not specified"
@@ -159,6 +178,9 @@ def infer_role_from_lines(lines: list[str]) -> str:
             continue
 
         if ":" in line:
+            continue
+
+        if not looks_like_title(line.strip()):
             continue
 
         return line.strip()
@@ -227,14 +249,16 @@ class JDParser:
         )
 
         self.required_skills = extract_section_items(
-            self.lines, 
-            ["Required Qualifications:", "Required Qualifications", "Requirements:", "Required Skills:"], 
-            ["Preferred Qualifications:", "Internship Details:"]
+            self.lines,
+            ["Required Qualifications:", "Required Qualifications", "Requirements:", "Requirements", "Required Skills:"],
+            ["Preferred Qualifications:", "Preferred Qualifications", "Preferred Skills:", "Preferred", "Internship Details:", "Benefits", "How to Apply"],
+            plain_lines=True,
         )
         self.preferred_skills = extract_section_items(
             self.lines,
-            ["Preferred Qualifications:", "Preferred Qualifications", "Preferred Skills:", "Nice to Have:", "Bonus Qualifications:", "Nice to have:"],
-            ["Internship Details:"]
+            ["Preferred Qualifications:", "Preferred Qualifications", "Preferred Skills:", "Preferred", "Nice to Have:", "Bonus Qualifications:", "Nice to have:"],
+            ["Internship Details:", "Benefits", "How to Apply"],
+            plain_lines=True,
         )
         self.employment_type = infer_employment_type(self.lines[0], text)
         self.tools = infer_tools(text)

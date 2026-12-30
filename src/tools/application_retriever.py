@@ -8,8 +8,10 @@ class ApplicationRetriever():
         self.documents = []
         self.document_scores = {}
         
-    def load_records(self, record_path: str = 'data/applications.json'):
-        if not os.path.isfile(record_path):
+    def load_records(self, record_path: str = 'data/applications.json', records: list[dict] | None = None):
+        if records is not None:
+            self.record = list(records)
+        elif not os.path.isfile(record_path):
             self.record = []
         else:
             self.record = json.loads(Path(record_path).read_text(encoding="utf-8"))

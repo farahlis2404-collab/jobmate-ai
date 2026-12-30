@@ -1,4 +1,5 @@
 from src.agents.react_agent import ReActAgent
+from src.utils.demo_mode import is_demo_mode
 from src.utils.llm_client import MockLLMClient, OpenAIClient
 from src.agents.reflection_agent import ReflectionAgent
 
@@ -17,6 +18,7 @@ def run_react_workflow(
     default_use_llm_jd_parser: bool = True,
     default_use_llm_matcher: bool = True,
     default_use_mock_embedding: bool = False,
+    tracker_store=None,
 ) -> dict:
     if use_mock_llm:
         llm_client = MockLLMClient()
@@ -31,6 +33,7 @@ def run_react_workflow(
         "default_use_llm_jd_parser": default_use_llm_jd_parser,
         "default_use_llm_matcher": default_use_llm_matcher,
         "default_use_mock_embedding": default_use_mock_embedding,
+        "tracker_store": tracker_store,
     }
 
     agent = ReActAgent(
@@ -44,7 +47,8 @@ def run_react_workflow(
     if enable_reflection:
         reflection_agent = ReflectionAgent(
             llm_client=llm_client,
-            use_langchain=use_langchain_reflection,
+            # LangChain calls the real API directly, so it must stay off in mock mode.
+            use_langchain=use_langchain_reflection and not use_mock_llm and not is_demo_mode(),
             model_name=reflection_model_name,
             provider=provider
         )

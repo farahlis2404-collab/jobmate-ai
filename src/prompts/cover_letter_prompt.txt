@@ -20,6 +20,7 @@ Requirements:
 - Prefer concrete project evidence over generic enthusiasm.
 - Mention relevant projects when appropriate.
 - Acknowledge the role naturally without overclaiming.
+- If the candidate profile has a "contact" block, start the letter with the candidate's name, email and phone as a header, using only the values given there.
 - Do not include fake personal details.
 - Do not fabricate years of experience.
 - Do not mention missing skills directly unless framed positively.

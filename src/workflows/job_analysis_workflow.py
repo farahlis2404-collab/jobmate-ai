@@ -34,6 +34,16 @@ def looks_like_bad_field(value: str, max_words: int = 12) -> bool:
     return False
 
 
+UNKNOWN_FIELD = "not specified"
+
+
+def tracker_safe_field(value: str) -> str:
+    """Return the value if it looks like a real name or title, otherwise 'not specified'."""
+    if looks_like_bad_field(value):
+        return UNKNOWN_FIELD
+    return value.strip()
+
+
 def slugify_app_id(company: str, role: str, max_len: int = 80) -> str:
     company = (company or "").strip()
     role = (role or "").strip()
@@ -77,8 +87,28 @@ def clean_label_prefix(value: str) -> str:
 
     return cleaned
 
+DEFAULT_APPLICATION_OUTPUT_ROOT = "outputs/applications"
+
+
+def record_for_tracker(existing: dict | None, record: dict) -> dict:
+    """The record to save when an analysis runs, given the application already stored for the same id.
+
+    A new application keeps the status it was given (interested by default).
+    An existing application keeps the user's status and notes, and the analysis details
+    (match score, file paths, timestamp) come from this run. Because the status is unchanged,
+    saving creates no status_changed event.
+    """
+    if existing is None:
+        return record
+    return {
+        **record,
+        "status": existing.get("status") or record["status"],
+        "notes": [*(existing.get("notes") or []), *record["notes"]],
+    }
+
+
 def run_job_analysis(
-    jd_path: str = "data/sample_jd.txt", 
+    jd_path: str = "data/sample_jd.txt",
     profile_path: str | None = "data/candidate_profile.example.json", 
     parsed_jd_output_path: str | None = None,
     match_result_output_path: str | None = None,
@@ -96,8 +126,11 @@ def run_job_analysis(
     save_application: bool = False,
     use_llm_matcher: bool = False,
     use_llm_jd_parser: bool = False,
-    verbose: bool = True
+    verbose: bool = True,
+    output_dir: str | None = None,
 ):
+    # Each account passes its own output_dir, so two accounts never write to the same files.
+    application_root = output_dir or DEFAULT_APPLICATION_OUTPUT_ROOT
     if verbose:
         print("AI Job Application Assistant Agent")
         print("=" * 45)
@@ -142,24 +175,25 @@ def run_job_analysis(
     )
 
     app_id = slugify_app_id(parsed_jd.company, parsed_jd.role)
+    app_folder = f"{application_root}/{app_id}"
 
     if parsed_jd_output_path is None:
-        parsed_jd_output_path = f"outputs/applications/{app_id}/parsed_jd.json"
+        parsed_jd_output_path = f"{app_folder}/parsed_jd.json"
 
     if match_result_output_path is None:
-        match_result_output_path = f"outputs/applications/{app_id}/match_result.json"
+        match_result_output_path = f"{app_folder}/match_result.json"
 
     if match_report_output_path is None:
-        match_report_output_path = f"outputs/applications/{app_id}/match_report.md"
+        match_report_output_path = f"{app_folder}/match_report.md"
 
     if cover_letter_output_path is None:
-        cover_letter_output_path = f"outputs/applications/{app_id}/cover_letter.md"
+        cover_letter_output_path = f"{app_folder}/cover_letter.md"
 
     if linkedin_message_output_path is None:
-        linkedin_message_output_path = f"outputs/applications/{app_id}/linkedin_message.md"
+        linkedin_message_output_path = f"{app_folder}/linkedin_message.md"
 
     if resume_bullets_output_path is None:
-        resume_bullets_output_path = f"outputs/applications/{app_id}/resume_bullets.md"
+        resume_bullets_output_path = f"{app_folder}/resume_bullets.md"
 
     save_json(
         parsed_jd_output_path,
@@ -319,8 +353,8 @@ def run_job_analysis(
         tracker = ApplicationTracker(app_tracker_path)
 
         # generate record for current job
-        company = parsed_jd.company
-        role = parsed_jd.role
+        company = tracker_safe_field(parsed_jd.company)
+        role = tracker_safe_field(parsed_jd.role)
         match_score = match_result.match_score
         create_time = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
@@ -340,7 +374,7 @@ def run_job_analysis(
             'updated_at': create_time
         }
 
-        tracker.add_application(record)
+        tracker.add_application(record_for_tracker(tracker.find_application(app_id), record))
         if verbose:
             print(f"Saved application record: {app_id}")
 

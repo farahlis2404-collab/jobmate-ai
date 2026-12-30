@@ -10,6 +10,7 @@ from src.workflows.job_analysis_workflow import run_job_analysis
 from src.workflows.application_memory_workflow import run_application_memory_query
 from src.workflows.react_workflow import run_react_workflow
 from src.workflows.resume_profile_workflow import run_resume_profile_workflow
+from src.tools.application_status import CANONICAL_STATUSES
 from src.tools.application_tracker import ApplicationTracker
 from src.tools.application_retriever import ApplicationRetriever
 
@@ -87,15 +88,7 @@ def update_status(
     app_tracker_path: str = typer.Option("data/applications.json", help='Customize your application memory path')
 ):
     '''Update the job status stored in the memory.'''
-    status_list = [
-        'interested',
-        'applied',
-        'followed_up',
-        'interviewing',
-        'rejected',
-        'offer',
-        'closed'
-    ]
+    status_list = CANONICAL_STATUSES
     tracker = ApplicationTracker(app_tracker_path)
     console = Console()
     if new_status in status_list:
@@ -104,7 +97,7 @@ def update_status(
         console.print(tracker.find_application(app_id))
     else:
         console.print('Invalid status, please choose a status from\n')
-        console.print('interested, applied, followed_up, interviewing, rejected, offer, and closed')
+        console.print(', '.join(CANONICAL_STATUSES))
 
 @app.command()
 def search_applications(

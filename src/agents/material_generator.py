@@ -1,6 +1,8 @@
 from pathlib import Path
 import json
 
+from src.tools.contact_details import candidate_name
+
 from src.schemas.models import ParsedJD, MatchResult
 
 def format_bullets(items: list[str]) -> str:
@@ -73,10 +75,8 @@ class MaterialGenerator:
     ) -> str:
         section = []
 
-        candidate_name = candidate_profile.get("name", "Candidate")
-
         section.append('# Job Matching Report')
-        section.append(f'## Candidate \n\n{candidate_name}')
+        section.append(f'## Candidate \n\n{candidate_name(candidate_profile)}')
         section.append(format_role_overview(parsed_jd))
         section.append(f'## Match Score \n\nOverall Match Score: {str(match_result.match_score)}')
         section.append(format_strengths(match_result))

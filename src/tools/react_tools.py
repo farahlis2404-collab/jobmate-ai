@@ -65,6 +65,20 @@ class ToolExecutor:
     def __init__(self, runtime_context: dict | None = None):
         self.runtime_context = runtime_context or {}
 
+    def _tracker_for(self, args: dict, default_path):
+        """With an account store, the agent cannot redirect itself to another file."""
+        store = self.runtime_context.get("tracker_store")
+        if store is not None:
+            return store
+        return self.resolve_existing_path(args.get("app_tracker_path"), default_path)
+
+    def _tracker_source(self):
+        """The signed-in account's store when the UI provides one, otherwise the default JSON path."""
+        return self.runtime_context.get("tracker_store") or self.runtime_context.get(
+            "default_tracker_path",
+            "data/applications.json",
+        )
+
     def resolve_existing_path(self, path: str | None, default_path: str) -> str:
         if path and Path(path).is_file():
             return path
@@ -121,14 +135,12 @@ class ToolExecutor:
             generate_linkedin_message=args.get("generate_linkedin_message", False),
             generate_resume_bullets=args.get("generate_resume_bullets", False),
             save_application=args.get("save_application", False),
+            app_tracker_path=self._tracker_source(),
             verbose=False,
         )
 
     def ask_memory(self, args: dict) -> dict:
-        default_tracker_path = self.runtime_context.get(
-            "default_tracker_path",
-            "data/applications.json",
-        )
+        default_tracker_path = self._tracker_source()
         default_retrieval_mode = self.runtime_context.get(
             "default_retrieval_mode",
             "chroma",
@@ -139,10 +151,7 @@ class ToolExecutor:
             self.runtime_context.get("default_use_mock_embedding", True),
         )
 
-        app_tracker_path = self.resolve_existing_path(
-            args.get("app_tracker_path"),
-            default_tracker_path,
-        )
+        app_tracker_path = self._tracker_for(args, default_tracker_path)
 
         return run_application_memory_query(
             query=args.get("query", ""),
@@ -155,15 +164,9 @@ class ToolExecutor:
         )
 
     def list_applications(self, args: dict) -> dict:
-        default_tracker_path = self.runtime_context.get(
-            "default_tracker_path",
-            "data/applications.json",
-        )
+        default_tracker_path = self._tracker_source()
 
-        app_tracker_path = self.resolve_existing_path(
-            args.get("app_tracker_path"),
-            default_tracker_path,
-        )
+        app_tracker_path = self._tracker_for(args, default_tracker_path)
 
         tracker = ApplicationTracker(app_tracker_path)
         applications = tracker.list_applications()
