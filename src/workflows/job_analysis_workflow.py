@@ -16,6 +16,7 @@ from src.tools.application_tracker import ApplicationTracker
 from src.tools.file_loader import *
 from src.tools.material_validator import MaterialValidator
 from src.services.analysis_history import record_for_tracker, record_run
+from src.tools.job_skill_breakdown import classify_job_skills
 
 logger = logging.getLogger(__name__)
 
@@ -377,9 +378,13 @@ def _analyse(
         print()
         print("End-to-end test completed successfully.")
 
+    skill_breakdown = classify_job_skills(
+        parsed_jd.required_skills, parsed_jd.preferred_skills, candidate_profile or {},
+    )
     res = {
         "parsed_jd": parsed_jd,
         "match_result": match_result,
+        "skill_breakdown": skill_breakdown,
         "match_report_path": match_report_output_path,
         "cover_letter_path": cover_letter_output_path if generate_cover_letter else None,
         "linkedin_message_path": linkedin_message_output_path if generate_linkedin_message else None,
@@ -457,6 +462,7 @@ def _completed_run(fingerprint: str, options: dict, result: dict) -> dict:
         "match_report_md": Path(result["match_report_path"]).read_text(encoding="utf-8"),
         "options_json": json.dumps(options, sort_keys=True),
         "error": "",
+        "skill_breakdown_json": json.dumps(result["skill_breakdown"], ensure_ascii=False),
     }
 
 

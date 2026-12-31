@@ -161,4 +161,6 @@ class AnalysisRun(Base):
     match_report_md: Mapped[str] = mapped_column(Text, default="", nullable=False)
     options_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
     error: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    # Per-job skills breakdown (F2b). NULL for runs made before schema 4; those are not recalculated.
+    skill_breakdown_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[str] = mapped_column(String(TEXT_DATE_LENGTH), default=_now_text)

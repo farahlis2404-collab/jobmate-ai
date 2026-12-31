@@ -101,9 +101,9 @@ def record_run(
             _save_application(session, owner.id, application)
         key = application["id"] if application is not None else run_application_key
         application_row_id = apps.application_row_id(owner.id, key) if key is not None else None
-        row = AnalysisRunRepository(session).insert(
-            owner.id, application_row_id, {field: run[field] for field in RUN_FIELDS}
-        )
+        fields = {field: run[field] for field in RUN_FIELDS}
+        fields["skill_breakdown_json"] = run.get("skill_breakdown_json")
+        row = AnalysisRunRepository(session).insert(owner.id, application_row_id, fields)
         if application_row_id is not None:
             apps.log_event(owner.id, application_row_id, EVENT_ANALYSIS_RUN, _event_detail(run))
         return row.id

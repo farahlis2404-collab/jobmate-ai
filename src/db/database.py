@@ -20,7 +20,7 @@ from src.tools.application_status import LEGACY_STATUS_MAP
 
 DATABASE_URL_ENV = "JOBMATE_DB_URL"
 DEFAULT_DATABASE_URL = "sqlite:///data/jobmate.db"
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 # A file that has tables but no version row predates the version table: treat it as schema 1.
 LEGACY_VERSION = 1
 # Anchored to the project folder, so a run from another working directory still backs up into the project.
@@ -127,7 +127,15 @@ def _upgrade_to_v3(session: Session) -> dict:
     }}
 
 
-MIGRATIONS = {2: _upgrade_to_v2, 3: _upgrade_to_v3}
+def _upgrade_to_v4(session: Session) -> dict:
+    """Schema 4: a nullable skill_breakdown_json column on analysis_runs. Existing rows keep NULL."""
+    columns = {row[1] for row in session.execute(text("PRAGMA table_info(analysis_runs)"))}
+    if "skill_breakdown_json" not in columns:
+        session.execute(text("ALTER TABLE analysis_runs ADD COLUMN skill_breakdown_json TEXT"))
+    return {"skill_breakdown_column_added": "skill_breakdown_json" not in columns}
+
+
+MIGRATIONS = {2: _upgrade_to_v2, 3: _upgrade_to_v3, 4: _upgrade_to_v4}
 
 
 def _sqlite_file(resolved: str) -> Path | None:

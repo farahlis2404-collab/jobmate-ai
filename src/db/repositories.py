@@ -248,6 +248,7 @@ def run_to_record(row: AnalysisRun) -> dict:
         "match_report_md": row.match_report_md,
         "options_json": row.options_json,
         "error": row.error,
+        "skill_breakdown_json": row.skill_breakdown_json,
         "created_at": row.created_at,
     }
 
