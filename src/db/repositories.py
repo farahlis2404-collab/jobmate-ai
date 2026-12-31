@@ -16,6 +16,7 @@ from src.db.models import (
     AnalysisRun,
     Application,
     ApplicationEvent,
+    InterviewPrep,
     Job,
     Profile,
     ProfileVersion,
@@ -424,3 +425,55 @@ class ResumeRepository:
         return list(self.session.scalars(
             select(Resume).where(Resume.owner_id == owner_id).order_by(Resume.id)
         ))
+
+
+class InterviewPrepRepository:
+    """Every method takes the owner id, so one account cannot read or write another account's rows."""
+
+    def __init__(self, session: Session):
+        self.session = session
+
+    def run_for_owner(self, owner_id: int, run_id: int) -> AnalysisRun | None:
+        return self.session.scalar(
+            select(AnalysisRun).where(AnalysisRun.id == run_id, AnalysisRun.owner_id == owner_id)
+        )
+
+    def insert(self, owner_id: int, run_id: int, fields: dict) -> InterviewPrep:
+        row = InterviewPrep(owner_id=owner_id, analysis_run_id=run_id, created_at=_now_text(), **fields)
+        self.session.add(row)
+        self.session.flush()
+        return row
+
+    def latest(self, owner_id: int, run_id: int, prompt_version: str, prompt_hash: str) -> dict | None:
+        row = self.session.scalar(
+            select(InterviewPrep)
+            .where(
+                InterviewPrep.owner_id == owner_id,
+                InterviewPrep.analysis_run_id == run_id,
+                InterviewPrep.prompt_version == prompt_version,
+                InterviewPrep.prompt_hash == prompt_hash,
+            )
+            .order_by(InterviewPrep.id.desc())
+            .limit(1)
+        )
+        return None if row is None else prep_to_record(row)
+
+    def list_for_run(self, owner_id: int, run_id: int) -> list[dict]:
+        rows = self.session.scalars(
+            select(InterviewPrep)
+            .where(InterviewPrep.owner_id == owner_id, InterviewPrep.analysis_run_id == run_id)
+            .order_by(InterviewPrep.id.desc())
+        )
+        return [prep_to_record(row) for row in rows]
+
+
+def prep_to_record(row: InterviewPrep) -> dict:
+    return {
+        "id": row.id,
+        "analysis_run_id": row.analysis_run_id,
+        "prompt_version": row.prompt_version,
+        "prompt_hash": row.prompt_hash,
+        "model": row.model,
+        "content": json.loads(row.content_json),
+        "created_at": row.created_at,
+    }

@@ -22,6 +22,8 @@ def isolated_database(tmp_path, monkeypatch):
     """Every test uses its own SQLite file, so tests never read or write data/jobmate.db."""
     monkeypatch.setenv("JOBMATE_DB_URL", f"sqlite:///{(tmp_path / 'test_jobmate.db').as_posix()}")
     monkeypatch.setattr(database, "BACKUP_ROOT", tmp_path / "db_backups")
+    # Tests may upgrade their own scratch files. The guard test removes this to check the refusal.
+    monkeypatch.setenv(database.ALLOW_MIGRATION_ENV, "1")
     yield
     dispose_engines()
 

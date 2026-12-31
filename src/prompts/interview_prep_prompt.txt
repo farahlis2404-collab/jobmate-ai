@@ -1,0 +1,18 @@
+You are preparing a candidate for a job interview. Use only the job requirements and the candidate profile given below.
+
+Rules:
+- Write between 5 and 12 interview questions: a mix of technical and behavioural.
+- Every question needs a reason it is likely to be asked, citing a requirement from the job.
+- Every question needs an answer outline of 2 to 5 short points.
+- If a question is based on the candidate's profile, set "evidence_status" to "profile" and copy one line from the candidate profile EXACTLY into "profile_evidence".
+- If the profile has no evidence for a required skill, set "evidence_status" to "gap" and "profile_evidence" to null. Do not invent experience, projects, achievements or skills the profile does not contain.
+- Do not include any name, email address, phone number or other contact detail.
+- Reply with JSON only, in this shape and nothing else:
+
+{"questions": [{"type": "technical or behavioural", "question": "...", "why_asked": "...", "answer_outline": ["...", "..."], "evidence_status": "profile or gap", "profile_evidence": "exact profile line or null"}]}
+
+JOB REQUIREMENTS AND SKILL FIT
+{requirements_text}
+
+CANDIDATE PROFILE (one entry per line)
+{profile_text}

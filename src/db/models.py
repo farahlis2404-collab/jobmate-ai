@@ -164,3 +164,24 @@ class AnalysisRun(Base):
     # Per-job skills breakdown (F2b). NULL for runs made before schema 4; those are not recalculated.
     skill_breakdown_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[str] = mapped_column(String(TEXT_DATE_LENGTH), default=_now_text)
+
+
+class InterviewPrep(Base):
+    """Interview questions for one analysis run, generated on request and kept per prompt version.
+
+    Each Generate or Regenerate adds a row; earlier rows are never overwritten. A row is written only
+    after the model output has been validated, so a failed generation leaves no partial record.
+    """
+
+    __tablename__ = "interview_prep"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    analysis_run_id: Mapped[int] = mapped_column(
+        ForeignKey("analysis_runs.id", ondelete="CASCADE"), index=True
+    )
+    prompt_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    prompt_hash: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    model: Mapped[str] = mapped_column(String(64), nullable=False)
+    content_json: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[str] = mapped_column(String(TEXT_DATE_LENGTH), default=_now_text)

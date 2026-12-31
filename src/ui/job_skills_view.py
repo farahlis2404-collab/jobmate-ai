@@ -38,7 +38,7 @@ def breakdown_rows(items: list[dict]) -> list[dict]:
     ]
 
 
-def _job_label(run: dict) -> str:
+def job_label(run: dict) -> str:
     parsed = json.loads(run["parsed_jd_json"] or "{}")
     company = parsed.get("company") or "Unknown company"
     role = parsed.get("role") or "Unknown role"
@@ -58,7 +58,7 @@ def render_job_breakdown(owner_email: str) -> None:
         st.info("No analyses yet. Run an analysis in Find Jobs to see the skills for each job.")
         return
 
-    labels = [_job_label(run) for run in runs]
+    labels = [job_label(run) for run in runs]
     chosen = st.selectbox("Job", options=range(len(runs)), format_func=lambda index: labels[index])
     st.caption(f"Showing: {labels[chosen]}")
 

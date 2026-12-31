@@ -20,7 +20,7 @@ from src.tools.application_status import LEGACY_STATUS_MAP
 
 DATABASE_URL_ENV = "JOBMATE_DB_URL"
 DEFAULT_DATABASE_URL = "sqlite:///data/jobmate.db"
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 # A file that has tables but no version row predates the version table: treat it as schema 1.
 LEGACY_VERSION = 1
 # Anchored to the project folder, so a run from another working directory still backs up into the project.
@@ -135,7 +135,12 @@ def _upgrade_to_v4(session: Session) -> dict:
     return {"skill_breakdown_column_added": "skill_breakdown_json" not in columns}
 
 
-MIGRATIONS = {2: _upgrade_to_v2, 3: _upgrade_to_v3, 4: _upgrade_to_v4}
+def _upgrade_to_v5(session: Session) -> dict:
+    """Schema 5: the interview_prep table. create_all creates the table before the steps run; no rows are copied."""
+    return {"interview_prep_table": "created by create_all"}
+
+
+MIGRATIONS = {2: _upgrade_to_v2, 3: _upgrade_to_v3, 4: _upgrade_to_v4, 5: _upgrade_to_v5}
 
 
 def _sqlite_file(resolved: str) -> Path | None:
@@ -225,6 +230,26 @@ def _migrate_existing(session: Session, current: int, report: dict) -> None:
         session.add(SchemaVersion(version=SCHEMA_VERSION))
 
 
+# Set to 1 to allow an existing file to be upgraded. Without it, an upgrade is refused before any change is made.
+ALLOW_MIGRATION_ENV = "JOBMATE_ALLOW_MIGRATION"
+
+
+class MigrationNotApproved(RuntimeError):
+    """An existing database needs an upgrade and the upgrade was not approved. Nothing was changed."""
+
+
+def _needs_upgrade(resolved: str) -> bool:
+    path = _sqlite_file(resolved)
+    if path is None or not _has_existing_tables(resolved):
+        return False
+    connection = sqlite3.connect(path)
+    try:
+        stored = _stored_version(connection)
+    finally:
+        connection.close()
+    return (LEGACY_VERSION if stored is None else stored) < SCHEMA_VERSION
+
+
 def init_db(url: str | None = None) -> dict:
     """Create missing tables, bring an older schema up to date, and record the version.
 
@@ -232,6 +257,11 @@ def init_db(url: str | None = None) -> dict:
     fresh or current database).
     """
     resolved = url or database_url()
+    if _needs_upgrade(resolved) and os.getenv(ALLOW_MIGRATION_ENV, "").strip() != "1":
+        raise MigrationNotApproved(
+            f"This database needs an upgrade to schema {SCHEMA_VERSION}. It was not changed. "
+            f"Set {ALLOW_MIGRATION_ENV}=1 to allow the upgrade (a verified backup is taken first)."
+        )
     backup_path = backup_before_upgrade(resolved)
     had_tables = _has_existing_tables(resolved)
     Base.metadata.create_all(get_engine(resolved))

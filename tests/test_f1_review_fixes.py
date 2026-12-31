@@ -84,7 +84,7 @@ def test_legacy_file_without_version_row_is_migrated_not_stamped(tmp_path):
     report = init_db(url)
 
     assert report["migrated_from"] == 1
-    assert schema_version(url) == 4
+    assert schema_version(url) == 5
     connection = sqlite3.connect(path)
     statuses = dict(connection.execute("SELECT app_id, status FROM applications"))
     job_columns = {row[1] for row in connection.execute("PRAGMA table_info(jobs)")}

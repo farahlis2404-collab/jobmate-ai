@@ -13,6 +13,7 @@ from src.ui.auth_page import sign_out, signed_in_email
 from src.ui.components import render_coming_soon, render_section_header
 from src.ui.profile_form import profile_summary_markdown
 from src.ui.saved_job_actions import attempt_save, remove_saved, render_save_feedback
+from src.ui.interview_prep_view import render_interview_prep
 from src.ui.job_skills_view import render_job_breakdown
 from src.ui.skills_gap_view import render_skills_gap
 from src.utils.demo_mode import is_demo_mode
@@ -86,9 +87,9 @@ def page_activity() -> None:
 
 def page_interview_prep() -> None:
     render_section_header("Interview Preparation", "Practice questions based on the jobs you are applying to.")
+    render_interview_prep(current_owner())
     render_coming_soon(
         (
-            "HR and technical questions generated from a job description",
             "Write your answers and get feedback on them",
             "STAR method guidance for behavioural questions",
             "Progress tracked across practice sessions",

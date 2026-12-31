@@ -30,11 +30,11 @@ def _run(**overrides) -> dict:
             "options_json": "{}", "error": "", **overrides}
 
 
-def test_schema_version_is_4_and_fresh_database_has_the_column(database_url):
+def test_schema_version_is_5_and_fresh_database_has_the_column(database_url):
     init_db(database_url)
 
-    assert SCHEMA_VERSION == 4
-    assert schema_version(database_url) == 4
+    assert SCHEMA_VERSION == 5
+    assert schema_version(database_url) == 5
     columns = {column["name"] for column in inspect(get_engine(database_url)).get_columns("analysis_runs")}
     assert "skill_breakdown_json" in columns
 

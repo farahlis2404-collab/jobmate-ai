@@ -29,15 +29,15 @@ def _make_v2_database(url: str) -> None:
         session.execute(text("UPDATE schema_version SET version = 2"))
 
 
-def test_schema_version_is_4():
-    assert SCHEMA_VERSION == 4
+def test_schema_version_is_5():
+    assert SCHEMA_VERSION == 5
 
 
 def test_fresh_database_gets_analysis_runs_table(isolated_url):
     init_db(isolated_url)
 
     assert "analysis_runs" in inspect(get_engine(isolated_url)).get_table_names()
-    assert schema_version(isolated_url) == 4
+    assert schema_version(isolated_url) == 5
 
 
 def test_upgrade_from_v2_adds_table_and_keeps_existing_rows(isolated_url, backup_root):
@@ -54,7 +54,7 @@ def test_upgrade_from_v2_adds_table_and_keeps_existing_rows(isolated_url, backup
     report = init_db(isolated_url)
 
     assert report["migrated_from"] == 2
-    assert schema_version(isolated_url) == 4
+    assert schema_version(isolated_url) == 5
     with session_scope(isolated_url) as session:
         assert session.query(Application).count() == 1
 
