@@ -8,7 +8,8 @@ import streamlit as st
 from src.tools.application_status import CANONICAL_STATUSES
 from src.tools.application_tracker import ApplicationTracker
 from src.ui.components import render_section_header
-from src.ui.owner_context import owner_tracker_store
+from src.ui.owner_context import current_owner, owner_tracker_store
+from src.ui.resume_suggestions_view import render_resume_suggestions
 
 STATUS_OPTIONS = CANONICAL_STATUSES
 ALL_STATUSES = "All statuses"
@@ -122,6 +123,7 @@ def _render_details(app: dict, tracker_path: str) -> None:
             )
         else:
             st.caption("No match report saved for this application.")
+        render_resume_suggestions(current_owner(), app_id)
 
 
 def _render_application_row(app: dict, tracker_path: str, choices: list[str]) -> None:

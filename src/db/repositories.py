@@ -236,6 +236,19 @@ class AnalysisRunRepository:
         )
         return [run_to_record(row) for row in rows]
 
+    def latest_completed_for_application(self, owner_id: int, application_id: int) -> dict | None:
+        row = self.session.scalar(
+            select(AnalysisRun)
+            .where(
+                AnalysisRun.owner_id == owner_id,
+                AnalysisRun.application_id == application_id,
+                AnalysisRun.status == "completed",
+            )
+            .order_by(AnalysisRun.id.desc())
+            .limit(1)
+        )
+        return None if row is None else run_to_record(row)
+
 
 def run_to_record(row: AnalysisRun) -> dict:
     return {
